@@ -5,6 +5,15 @@ export interface BarState {
   color: BarColor;
 }
 
+export interface MergeLevel {
+  level: number;
+  segmentIndex: number;
+  range: [number, number];
+  bars: BarState[];
+  isActive: boolean;
+  isMerging: boolean;
+}
+
 export interface AlgorithmInfo {
   name: string;
   timeComplexityBest: string;
@@ -18,6 +27,13 @@ export type SortFunction = (
   bars: BarState[],
   speed: number,
   update: (bars: BarState[]) => void,
+  isCancelled: () => boolean
+) => Promise<void>;
+
+export type MergeSortFunction = (
+  bars: BarState[],
+  speed: number,
+  update: (bars: BarState[], mergeLevels?: MergeLevel[]) => void,
   isCancelled: () => boolean
 ) => Promise<void>;
 
