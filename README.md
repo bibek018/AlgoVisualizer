@@ -8,20 +8,24 @@ An interactive web app for learning classic **sorting** and **searching** algori
 - **Merge sort tree view** — Divide-and-conquer splits and merges shown level by level
 - **Search visualizations** — Linear search (any array) and binary search (sorted array with low/mid/high pointers)
 - **Adjustable controls** — Array size, animation speed, target value (search), step counter
-- **Algorithm reference** — Time/space complexity, stability, short descriptions, and **pseudocode** per algorithm
+- **Algorithm reference** — Time/space complexity, stability, short descriptions, and pseudocode per algorithm
 - **Cancel anytime** — Stop a running visualization mid-run
+
+---
 
 ## Algorithms
 
-| Category   | Algorithm      | Visualization                          |
-| ---------- | -------------- | -------------------------------------- |
-| Sorting    | Bubble Sort    | Adjacent bar comparisons & swaps       |
-| Sorting    | Selection Sort | Minimum selection & swap into place      |
-| Sorting    | Insertion Sort | Sorted prefix + shifting inserts       |
-| Sorting    | Merge Sort     | Recursive divide & merge tree          |
-| Sorting    | Quick Sort     | Lomuto partition around pivot          |
-| Searching  | Linear Search  | Left-to-right index scan               |
-| Searching  | Binary Search  | Halving search range on sorted data    |
+| Category  | Algorithm       | Visualization                            |
+|-----------|-----------------|-------------------------------------------|
+| Sorting   | Bubble Sort     | Adjacent bar comparisons & swaps          |
+| Sorting   | Selection Sort  | Minimum selection & swap into place       |
+| Sorting   | Insertion Sort  | Sorted prefix + shifting inserts          |
+| Sorting   | Merge Sort      | Recursive divide & merge tree             |
+| Sorting   | Quick Sort      | Lomuto partition around pivot             |
+| Searching | Linear Search   | Left-to-right index scan                  |
+| Searching | Binary Search   | Halving search range on sorted data       |
+
+---
 
 ## Tech Stack
 
@@ -31,6 +35,8 @@ An interactive web app for learning classic **sorting** and **searching** algori
 - [Tailwind CSS](https://tailwindcss.com/)
 - [shadcn/ui](https://ui.shadcn.com/) (UI primitives)
 
+---
+
 ## Getting Started
 
 ### Prerequisites
@@ -38,7 +44,7 @@ An interactive web app for learning classic **sorting** and **searching** algori
 - [Node.js](https://nodejs.org/) 18+ (20+ recommended)
 - npm
 
-### Install & run
+### Install & Run
 
 ```bash
 git clone <your-repo-url>
@@ -47,49 +53,78 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open `http://localhost:3000` in your browser.
 
-### Other scripts
+---
 
-| Command            | Description                    |
-| ------------------ | ------------------------------ |
-| `npm run dev`      | Start development server       |
-| `npm run build`    | Production build               |
-| `npm run start`    | Serve production build         |
-| `npm run lint`     | Run ESLint on app source       |
-| `npm run typecheck`| Type-check without emitting    |
+## Available Scripts
+
+| Command               | Description                         |
+|----------------------|-------------------------------------|
+| `npm run dev`        | Start development server            |
+| `npm run build`      | Create production build             |
+| `npm run start`      | Run production server               |
+| `npm run lint`       | Run ESLint                          |
+| `npm run typecheck`  | Run TypeScript type checking        |
+
+---
 
 ## Usage
 
-1. Choose **Sorting** or **Searching** at the top.
-2. Pick an algorithm from the dropdown.
-3. Click **Generate Array** (or **Generate Sorted Array** for search).
-4. Adjust **speed** and array size as needed.
-5. For search: set a **target** value, then click **Start Search**.
-6. For sorting: click **Start Sort** (or **Start Merge Sort** for merge sort).
-7. Scroll to the info panel for complexity stats and pseudocode.
+1. Choose **Sorting** or **Searching**
+2. Select an algorithm from the dropdown
+3. Generate an array
+4. Adjust speed and array size
+5. Enter a target value for searching
+6. Start visualization
+7. View complexity analysis and pseudocode below
+
+---
 
 ## Project Structure
 
-```
+```text
 ├── app/
-│   ├── layout.tsx          # Root layout & metadata
-│   └── page.tsx            # Main page
+│   ├── layout.tsx
+│   └── page.tsx
+│
 ├── components/
-│   ├── AlgoVisualizer.tsx  # Main UI & orchestration
+│   ├── AlgoVisualizer.tsx
 │   ├── MergeSortTreeView.tsx
 │   ├── SearchView.tsx
 │   └── AlgorithmPseudocode.tsx
+│
 ├── lib/
 │   ├── bubbleSort.ts
 │   ├── selectionSort.ts
 │   ├── insertionSort.ts
 │   ├── quickSort.ts
-│   ├── mergeSortDC.ts      # Merge sort (divide & conquer)
+│   ├── mergeSortDC.ts
 │   ├── linearSearch.ts
 │   ├── binarySearch.ts
 │   ├── algorithmPseudocode.ts
-│   └── types.ts            # Algorithm metadata & types
+│   └── types.ts
+│
 └── ...
 ```
 
+---
+
+## Supported Algorithms
+
+### Sorting Algorithms
+- Bubble Sort
+- Selection Sort
+- Insertion Sort
+- Merge Sort
+- Quick Sort
+
+### Searching Algorithms
+- Linear Search
+- Binary Search
+
+---
+
+## License
+
+This project is open source and available under the MIT License.
