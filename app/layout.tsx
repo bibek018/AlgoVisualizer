@@ -6,7 +6,8 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: 'Algorithm Visualizer',
-  description: 'Interactive sorting algorithm visualization tool',
+  description:
+    'Interactive visualizations for sorting, merge sort divide-and-conquer, linear search, and binary search',
 };
 
 export default function RootLayout({

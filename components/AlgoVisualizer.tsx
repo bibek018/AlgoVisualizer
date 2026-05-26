@@ -1,121 +1,249 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
-import { BarState, ALGORITHM_INFO, SortFunction, MergeLevel } from '@/lib/types';
+import { useState, useRef, useCallback, useMemo } from 'react';
+import {
+  BarState,
+  ALGORITHM_INFO,
+  SortFunction,
+  AlgorithmId,
+  SORTING_ALGORITHMS,
+  SEARCHING_ALGORITHMS,
+} from '@/lib/types';
+import { buildMergeSortTreeRows } from '@/lib/mergeSortDC';
 import { bubbleSort } from '@/lib/bubbleSort';
 import { selectionSort } from '@/lib/selectionSort';
 import { insertionSort } from '@/lib/insertionSort';
-import { mergeSort } from '@/lib/mergeSort';
 import { quickSort } from '@/lib/quickSort';
+import { runMergeSortDC, MergeSortDCState } from '@/lib/mergeSortDC';
+import { runLinearSearch, LinearSearchState } from '@/lib/linearSearch';
+import { runBinarySearch, BinarySearchState } from '@/lib/binarySearch';
+import MergeSortTreeView from '@/components/MergeSortTreeView';
+import SearchView from '@/components/SearchView';
+import AlgorithmPseudocode from '@/components/AlgorithmPseudocode';
 
-const ALGORITHMS: Record<string, SortFunction> = {
+const SORT_FNS: Record<string, SortFunction> = {
   bubbleSort,
   selectionSort,
   insertionSort,
-  mergeSort,
   quickSort,
 };
 
 const MIN_ARRAY_SIZE = 10;
 const MAX_ARRAY_SIZE = 120;
+const MERGE_SORT_SIZES = [8, 16];
+const SEARCH_MIN_SIZE = 8;
+const SEARCH_MAX_SIZE = 24;
+
+function isSearchingAlgo(id: string): boolean {
+  return id === 'linearSearch' || id === 'binarySearch';
+}
 
 export default function AlgoVisualizer() {
+  const [category, setCategory] = useState<'sorting' | 'searching'>('sorting');
   const [arraySize, setArraySize] = useState(50);
+  const [mergeSize, setMergeSize] = useState(8);
+  const [searchSize, setSearchSize] = useState(12);
   const [speed, setSpeed] = useState(20);
   const [bars, setBars] = useState<BarState[]>([]);
-  const [isSorting, setIsSorting] = useState(false);
-  const [selectedAlgorithm, setSelectedAlgorithm] = useState('bubbleSort');
-  const [comparisons, setComparisons] = useState(0);
-  const [mergeLevels, setMergeLevels] = useState<MergeLevel[]>([]);
+  const [searchValues, setSearchValues] = useState<number[]>([]);
+  const [target, setTarget] = useState(42);
+  const [isRunning, setIsRunning] = useState(false);
+  const [selectedAlgorithm, setSelectedAlgorithm] =
+    useState<AlgorithmId>('bubbleSort');
+  const [stepCount, setStepCount] = useState(0);
+  const [mergeState, setMergeState] = useState<MergeSortDCState | null>(null);
+  const [linearState, setLinearState] = useState<LinearSearchState | null>(null);
+  const [binaryState, setBinaryState] = useState<BinarySearchState | null>(null);
   const cancelRef = useRef(false);
 
-  const generateArray = useCallback(() => {
+  const isMergeSort = selectedAlgorithm === 'mergeSort';
+  const isSearch = isSearchingAlgo(selectedAlgorithm);
+
+  const algorithmsInCategory = useMemo(
+    () =>
+      category === 'sorting' ? [...SORTING_ALGORITHMS] : [...SEARCHING_ALGORITHMS],
+    [category]
+  );
+
+  const handleCategoryChange = (newCategory: 'sorting' | 'searching') => {
+    if (isRunning) return;
+    setCategory(newCategory);
+    const first =
+      newCategory === 'sorting' ? SORTING_ALGORITHMS[0] : SEARCHING_ALGORITHMS[0];
+    setSelectedAlgorithm(first);
+    setBars([]);
+    setSearchValues([]);
+    setMergeState(null);
+    setLinearState(null);
+    setBinaryState(null);
+    setStepCount(0);
+  };
+
+  const generateSortingArray = useCallback(() => {
+    const size = isMergeSort ? mergeSize : arraySize;
     const newBars: BarState[] = [];
-    for (let i = 0; i < arraySize; i++) {
+    for (let i = 0; i < size; i++) {
       newBars.push({
-        value: Math.floor(Math.random() * 100) + 5,
+        value: Math.floor(Math.random() * 90) + 10,
         color: 'default',
       });
     }
     setBars(newBars);
-    setComparisons(0);
-    setMergeLevels([]);
-  }, [arraySize]);
+    if (isMergeSort) {
+      setMergeState({
+        rows: buildMergeSortTreeRows(newBars.map((b) => b.value)),
+        message: 'Ready — press Start to watch divide & conquer merge sort',
+        phase: 'divide',
+      });
+    } else {
+      setMergeState(null);
+    }
+    setStepCount(0);
+  }, [arraySize, mergeSize, isMergeSort]);
 
-  const updateBars = useCallback(
-    (updatedBars: BarState[], levels?: MergeLevel[]) => {
-      setBars([...updatedBars]);
-      setComparisons((prev) => prev + 1);
-      if (levels) {
-        setMergeLevels([...levels]);
+  const generateSearchArray = useCallback(() => {
+    const values: number[] = [];
+    const used = new Set<number>();
+    while (values.length < searchSize) {
+      const v = Math.floor(Math.random() * 90) + 10;
+      if (!used.has(v)) {
+        used.add(v);
+        values.push(v);
       }
-    },
-    []
-  );
+    }
+    values.sort((a, b) => a - b);
+    setSearchValues(values);
+    setTarget(values[Math.floor(values.length / 2)]);
+    const previewCells = values.map((value) => ({
+      value,
+      color: 'default' as const,
+    }));
+    const preview = {
+      cells: previewCells,
+      currentIndex: -1,
+      target: values[Math.floor(values.length / 2)],
+      message: 'Ready — set target and press Start Search',
+      found: false,
+      done: false,
+    };
+    setLinearState(selectedAlgorithm === 'linearSearch' ? preview : null);
+    setBinaryState(
+      selectedAlgorithm === 'binarySearch'
+        ? {
+            cells: previewCells,
+            pointers: {
+              low: 0,
+              mid: Math.floor((values.length - 1) / 2),
+              high: values.length - 1,
+            },
+            target: preview.target,
+            message: 'Ready — sorted array generated for binary search',
+            found: false,
+            done: false,
+            iteration: 0,
+          }
+        : null
+    );
+    setStepCount(0);
+  }, [searchSize, selectedAlgorithm]);
 
-  const isCancelled = useCallback(() => {
-    return cancelRef.current;
+  const generateArray = useCallback(() => {
+    if (isSearch) generateSearchArray();
+    else generateSortingArray();
+  }, [isSearch, generateSearchArray, generateSortingArray]);
+
+  const updateBars = useCallback((updatedBars: BarState[]) => {
+    setBars([...updatedBars]);
+    setStepCount((prev) => prev + 1);
   }, []);
 
-  const handleSort = async () => {
-    if (bars.length === 0) {
-      generateArray();
+  const isCancelled = useCallback(() => cancelRef.current, []);
+
+  const handleRun = async () => {
+    if (isSearch && searchValues.length === 0) {
+      generateSearchArray();
+      return;
+    }
+    if (!isSearch && !isMergeSort && bars.length === 0) {
+      generateSortingArray();
+      return;
+    }
+    if (isMergeSort && bars.length === 0) {
+      generateSortingArray();
       return;
     }
 
-    setIsSorting(true);
+    setIsRunning(true);
     cancelRef.current = false;
-    setComparisons(0);
-    setMergeLevels([]);
+    setStepCount(0);
 
-    const sortFn = ALGORITHMS[selectedAlgorithm];
-    const barsCopy = bars.map((bar) => ({ ...bar, color: 'default' as const }));
-    setBars(barsCopy);
-
-    if (selectedAlgorithm === 'mergeSort') {
-      await mergeSort(barsCopy, speed, updateBars, isCancelled);
+    if (isMergeSort) {
+      const values = bars.map((b) => b.value);
+      setMergeState({
+        rows: [],
+        message: 'Starting merge sort...',
+        phase: 'divide',
+      });
+      await runMergeSortDC(
+        values,
+        speed,
+        (state) => {
+          setMergeState(state);
+          setStepCount((p) => p + 1);
+        },
+        isCancelled
+      );
+    } else if (selectedAlgorithm === 'linearSearch') {
+      await runLinearSearch(
+        searchValues,
+        target,
+        speed,
+        (state) => {
+          setLinearState(state);
+          setStepCount((p) => p + 1);
+        },
+        isCancelled
+      );
+    } else if (selectedAlgorithm === 'binarySearch') {
+      await runBinarySearch(
+        searchValues,
+        target,
+        speed,
+        (state) => {
+          setBinaryState(state);
+          setStepCount((p) => p + 1);
+        },
+        isCancelled
+      );
     } else {
-      await sortFn(barsCopy, speed, updateBars, isCancelled);
+      const barsCopy = bars.map((bar) => ({
+        ...bar,
+        color: 'default' as const,
+      }));
+      setBars(barsCopy);
+      const sortFn = SORT_FNS[selectedAlgorithm];
+      if (sortFn) {
+        await sortFn(barsCopy, speed, updateBars, isCancelled);
+      }
     }
 
-    setIsSorting(false);
+    setIsRunning(false);
   };
 
   const handleCancel = () => {
     cancelRef.current = true;
-    setIsSorting(false);
-    const resetBars = bars.map((bar) => ({ ...bar, color: 'default' as const }));
-    setBars(resetBars);
-    setMergeLevels([]);
+    setIsRunning(false);
+    if (!isSearch && !isMergeSort) {
+      setBars(bars.map((bar) => ({ ...bar, color: 'default' as const })));
+    }
   };
 
   const currentInfo = ALGORITHM_INFO[selectedAlgorithm];
-  const isMergeSort = selectedAlgorithm === 'mergeSort';
-  const showMergeTree = isMergeSort && mergeLevels.length > 0 && isSorting;
 
-  const renderBar = (bar: BarState, barWidth: number, index?: number) => {
-    const colorClass =
-      bar.color === 'default'
-        ? 'bg-cyan-500'
-        : bar.color === 'comparing'
-        ? 'bg-red-500'
-        : bar.color === 'swapping'
-        ? 'bg-amber-500'
-        : bar.color === 'pivot'
-        ? 'bg-fuchsia-500'
-        : 'bg-emerald-500';
-
-    return (
-      <div
-        key={index}
-        className={`transition-all duration-75 rounded-t-[2px] ${colorClass}`}
-        style={{
-          height: `${bar.value * 3.5}px`,
-          width: `${barWidth}px`,
-        }}
-      />
-    );
-  };
+  const visualizationEmpty =
+    (isMergeSort && !mergeState && bars.length === 0) ||
+    (isSearch && searchValues.length === 0) ||
+    (!isMergeSort && !isSearch && bars.length === 0);
 
   return (
     <div className="min-h-screen bg-slate-950 text-white font-mono">
@@ -125,30 +253,124 @@ export default function AlgoVisualizer() {
             Algorithm Visualizer
           </h1>
           <p className="text-slate-400 text-sm">
-            Visualize sorting algorithms in real-time
+            Sorting bars, merge sort divide &amp; conquer tree, and search
+            visualizations
           </p>
         </header>
 
+        <div className="flex justify-center gap-2 mb-6">
+          <button
+            type="button"
+            onClick={() => handleCategoryChange('sorting')}
+            disabled={isRunning}
+            className={`px-6 py-2 rounded-lg font-medium transition-all ${
+              category === 'sorting'
+                ? 'bg-cyan-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+            } disabled:opacity-50`}
+          >
+            Sorting
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCategoryChange('searching')}
+            disabled={isRunning}
+            className={`px-6 py-2 rounded-lg font-medium transition-all ${
+              category === 'searching'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+            } disabled:opacity-50`}
+          >
+            Searching
+          </button>
+        </div>
+
         <div className="bg-slate-900 rounded-xl border border-slate-800 p-6 mb-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-            <div>
-              <label className="block text-sm text-slate-400 mb-2">
-                Array Size: {arraySize}
-              </label>
-              <input
-                type="range"
-                min={MIN_ARRAY_SIZE}
-                max={MAX_ARRAY_SIZE}
-                value={arraySize}
-                onChange={(e) => !isSorting && setArraySize(Number(e.target.value))}
-                className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 disabled:opacity-50"
-                disabled={isSorting}
-              />
-              <div className="flex justify-between text-xs text-slate-500 mt-1">
-                <span>{MIN_ARRAY_SIZE}</span>
-                <span>{MAX_ARRAY_SIZE}</span>
+            {isMergeSort ? (
+              <div>
+                <label className="block text-sm text-slate-400 mb-2">
+                  Array Size (power of 2): {mergeSize}
+                </label>
+                <select
+                  value={mergeSize}
+                  onChange={(e) => setMergeSize(Number(e.target.value))}
+                  disabled={isRunning}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white disabled:opacity-50"
+                >
+                  {MERGE_SORT_SIZES.map((s) => (
+                    <option key={s} value={s}>
+                      {s} elements
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500 mt-1">
+                  Tree view needs power-of-2 for clean splits
+                </p>
               </div>
-            </div>
+            ) : isSearch ? (
+              <>
+                <div>
+                  <label className="block text-sm text-slate-400 mb-2">
+                    Array Size: {searchSize}
+                  </label>
+                  <input
+                    type="range"
+                    min={SEARCH_MIN_SIZE}
+                    max={SEARCH_MAX_SIZE}
+                    value={searchSize}
+                    onChange={(e) => setSearchSize(Number(e.target.value))}
+                    disabled={isRunning}
+                    className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm text-slate-400 mb-2">
+                    Target Value
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={target}
+                    onChange={(e) => setTarget(Number(e.target.value))}
+                    disabled={isRunning}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white disabled:opacity-50 focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (searchValues.length > 0) {
+                        setTarget(
+                          searchValues[
+                            Math.floor(Math.random() * searchValues.length)
+                          ]
+                        );
+                      }
+                    }}
+                    disabled={isRunning || searchValues.length === 0}
+                    className="mt-2 text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50"
+                  >
+                    Pick random from array
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div>
+                <label className="block text-sm text-slate-400 mb-2">
+                  Array Size: {arraySize}
+                </label>
+                <input
+                  type="range"
+                  min={MIN_ARRAY_SIZE}
+                  max={MAX_ARRAY_SIZE}
+                  value={arraySize}
+                  onChange={(e) => setArraySize(Number(e.target.value))}
+                  disabled={isRunning}
+                  className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500 disabled:opacity-50"
+                />
+              </div>
+            )}
 
             <div>
               <label className="block text-sm text-slate-400 mb-2">
@@ -159,14 +381,10 @@ export default function AlgoVisualizer() {
                 min="1"
                 max="200"
                 value={speed}
-                onChange={(e) => !isSorting && setSpeed(Number(e.target.value))}
+                onChange={(e) => setSpeed(Number(e.target.value))}
+                disabled={isRunning}
                 className="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500 disabled:opacity-50"
-                disabled={isSorting}
               />
-              <div className="flex justify-between text-xs text-slate-500 mt-1">
-                <span>Fast</span>
-                <span>Slow</span>
-              </div>
             </div>
 
             <div>
@@ -175,11 +393,51 @@ export default function AlgoVisualizer() {
               </label>
               <select
                 value={selectedAlgorithm}
-                onChange={(e) => !isSorting && setSelectedAlgorithm(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value as AlgorithmId;
+                  setSelectedAlgorithm(id);
+                  setBars([]);
+                  setMergeState(null);
+                  setLinearState(null);
+                  setBinaryState(null);
+                  setStepCount(0);
+                  if (searchValues.length > 0 && isSearchingAlgo(id)) {
+                    const previewCells = searchValues.map((value) => ({
+                      value,
+                      color: 'default' as const,
+                    }));
+                    if (id === 'linearSearch') {
+                      setLinearState({
+                        cells: previewCells,
+                        currentIndex: -1,
+                        target,
+                        message: 'Ready — press Start Search',
+                        found: false,
+                        done: false,
+                      });
+                    } else {
+                      setBinaryState({
+                        cells: previewCells,
+                        pointers: {
+                          low: 0,
+                          mid: Math.floor((searchValues.length - 1) / 2),
+                          high: searchValues.length - 1,
+                        },
+                        target,
+                        message: 'Ready — sorted array for binary search',
+                        found: false,
+                        done: false,
+                        iteration: 0,
+                      });
+                    }
+                  } else {
+                    setSearchValues([]);
+                  }
+                }}
+                disabled={isRunning}
                 className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                disabled={isSorting}
               >
-                {Object.keys(ALGORITHMS).map((algo) => (
+                {algorithmsInCategory.map((algo) => (
                   <option key={algo} value={algo}>
                     {ALGORITHM_INFO[algo].name}
                   </option>
@@ -188,34 +446,48 @@ export default function AlgoVisualizer() {
             </div>
 
             <div>
-              <label className="block text-sm text-slate-400 mb-2">
-                Comparisons
-              </label>
+              <label className="block text-sm text-slate-400 mb-2">Steps</label>
               <div className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-lg font-bold text-cyan-400">
-                {comparisons.toLocaleString()}
+                {stepCount.toLocaleString()}
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-3">
             <button
+              type="button"
               onClick={generateArray}
-              disabled={isSorting}
-              className="flex-1 min-w-[120px] bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 disabled:text-slate-500 px-6 py-3 rounded-lg font-medium transition-all duration-200 border border-slate-600"
+              disabled={isRunning}
+              className="flex-1 min-w-[120px] bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 disabled:text-slate-500 px-6 py-3 rounded-lg font-medium transition-all border border-slate-600"
             >
-              Generate Array
+              {isSearch ? 'Generate Sorted Array' : 'Generate Array'}
             </button>
             <button
-              onClick={handleSort}
-              disabled={isSorting || bars.length === 0}
-              className="flex-1 min-w-[120px] bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-500 px-6 py-3 rounded-lg font-medium transition-all duration-200"
+              type="button"
+              onClick={handleRun}
+              disabled={
+                isRunning ||
+                (isSearch
+                  ? searchValues.length === 0
+                  : isMergeSort
+                  ? bars.length === 0
+                  : bars.length === 0)
+              }
+              className="flex-1 min-w-[120px] bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-500 px-6 py-3 rounded-lg font-medium transition-all"
             >
-              {isSorting ? 'Sorting...' : 'Start Sort'}
+              {isRunning
+                ? 'Running...'
+                : isSearch
+                ? 'Start Search'
+                : isMergeSort
+                ? 'Start Merge Sort'
+                : 'Start Sort'}
             </button>
-            {isSorting && (
+            {isRunning && (
               <button
+                type="button"
                 onClick={handleCancel}
-                className="flex-1 min-w-[120px] bg-red-600 hover:bg-red-500 px-6 py-3 rounded-lg font-medium transition-all duration-200"
+                className="flex-1 min-w-[120px] bg-red-600 hover:bg-red-500 px-6 py-3 rounded-lg font-medium transition-all"
               >
                 Cancel
               </button>
@@ -223,101 +495,66 @@ export default function AlgoVisualizer() {
           </div>
         </div>
 
-        <div className="bg-slate-900 rounded-xl border border-slate-800 p-6 mb-6">
-          {showMergeTree && (
-            <div className="mb-6 pb-4 border-b border-slate-700">
-              <h3 className="text-sm text-slate-400 mb-3">Recursion Tree</h3>
-              <div className="flex flex-col gap-4">
-                {Object.entries(
-                  mergeLevels.reduce(
-                    (acc, level) => {
-                      if (!acc[level.level]) acc[level.level] = [];
-                      acc[level.level].push(level);
-                      return acc;
-                    },
-                    {} as Record<number, MergeLevel[]>
-                  )
-                )
-                  .sort(([a], [b]) => Number(a) - Number(b))
-                  .map(([level, segments]) => (
+        <div className="bg-slate-900 rounded-xl border border-slate-800 p-6 mb-6 min-h-[440px]">
+          {isMergeSort ? (
+            <MergeSortTreeView
+              state={mergeState}
+              isEmpty={visualizationEmpty && !mergeState}
+            />
+          ) : isSearch ? (
+            <SearchView
+              mode={selectedAlgorithm as 'linearSearch' | 'binarySearch'}
+              linearState={linearState}
+              binaryState={binaryState}
+              isEmpty={
+                searchValues.length === 0 ||
+                (selectedAlgorithm === 'linearSearch' && !linearState) ||
+                (selectedAlgorithm === 'binarySearch' && !binaryState)
+              }
+            />
+          ) : (
+            <div className="flex items-end justify-center gap-[2px] h-[400px] bg-slate-950 rounded-lg p-4">
+              {bars.length === 0 ? (
+                <div className="text-slate-600 text-center w-full">
+                  Click &quot;Generate Array&quot; to start
+                </div>
+              ) : (
+                bars.map((bar, index) => {
+                  const barWidth = Math.max(
+                    2,
+                    Math.floor(800 / bars.length) - 2
+                  );
+                  return (
                     <div
-                      key={level}
-                      className="flex items-center gap-2"
-                    >
-                      <span className="text-xs text-slate-500 w-12">
-                        Level {level}:
-                      </span>
-                      <div className="flex-1 flex items-end justify-center gap-1 h-[120px] bg-slate-950 rounded-lg p-2">
-                        {segments.map((seg, segIdx) => {
-                          const segWidth = Math.max(
-                            2,
-                            Math.floor(600 / seg.bars.length) - 1
-                          );
-                          return (
-                            <div
-                              key={segIdx}
-                              className={`flex items-end justify-center gap-[1px] px-1 rounded ${
-                                seg.isActive ? 'bg-slate-800' : ''
-                              }`}
-                            >
-                              {seg.bars.map((bar, barIdx) =>
-                                renderBar(bar, segWidth, Number(`${level}${segIdx}${barIdx}`))
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-              </div>
+                      key={index}
+                      className={`transition-all duration-75 rounded-t-[2px] ${
+                        bar.color === 'default'
+                          ? 'bg-cyan-500'
+                          : bar.color === 'comparing'
+                          ? 'bg-red-500'
+                          : bar.color === 'swapping'
+                          ? 'bg-amber-500'
+                          : bar.color === 'pivot'
+                          ? 'bg-fuchsia-500'
+                          : 'bg-emerald-500'
+                      }`}
+                      style={{
+                        height: `${bar.value * 3.5}px`,
+                        width: `${barWidth}px`,
+                      }}
+                    />
+                  );
+                })
+              )}
             </div>
           )}
-
-          <div className="flex items-end justify-center gap-[2px] h-[400px] bg-slate-950 rounded-lg p-4">
-            {bars.length === 0 ? (
-              <div className="text-slate-600 text-center w-full">
-                Click &quot;Generate Array&quot; to start
-              </div>
-            ) : (
-              bars.map((bar, index) => {
-                const barWidth = Math.max(2, Math.floor(800 / bars.length) - 2);
-                const colorClass =
-                  bar.color === 'default'
-                    ? 'bg-cyan-500'
-                    : bar.color === 'comparing'
-                    ? 'bg-red-500'
-                    : bar.color === 'swapping'
-                    ? 'bg-amber-500'
-                    : bar.color === 'pivot'
-                    ? 'bg-fuchsia-500'
-                    : 'bg-emerald-500';
-
-                return (
-                  <div
-                    key={index}
-                    className={`transition-all duration-75 rounded-t-[2px] ${colorClass}`}
-                    style={{
-                      height: `${bar.value * 3.5}px`,
-                      width: `${barWidth}px`,
-                    }}
-                  />
-                );
-              })
-            )}
-          </div>
         </div>
 
         <div className="bg-slate-900 rounded-xl border border-slate-800 p-6">
-          <h2 className="text-xl font-bold mb-4 text-emerald-400">
+          <h2 className="text-xl font-bold mb-2 text-emerald-400">
             {currentInfo.name}
           </h2>
-          {isMergeSort && (
-            <p className="text-sm text-slate-400 mb-4 bg-slate-800 rounded-lg p-3">
-              The recursion tree above shows how Merge Sort divides the array into
-              smaller subarrays at each level, then merges them back in sorted
-              order.
-            </p>
-          )}
+          <p className="text-slate-400 text-sm mb-4">{currentInfo.description}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-slate-800 rounded-lg p-4">
               <div className="text-xs text-slate-400 mb-1">Best Case</div>
@@ -344,42 +581,41 @@ export default function AlgoVisualizer() {
               </div>
             </div>
           </div>
-          <div className="mt-4 flex items-center gap-2">
-            <span className="text-slate-400">Stability:</span>
-            <span
-              className={`px-3 py-1 rounded-full text-sm font-medium ${
-                currentInfo.stable
-                  ? 'bg-emerald-500/20 text-emerald-400'
-                  : 'bg-red-500/20 text-red-400'
-              }`}
-            >
-              {currentInfo.stable ? 'Stable' : 'Unstable'}
-            </span>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-cyan-500" />
-              <span className="text-slate-400">Default</span>
+          {!isSearch && (
+            <div className="mt-4 flex items-center gap-2">
+              <span className="text-slate-400">Stability:</span>
+              <span
+                className={`px-3 py-1 rounded-full text-sm font-medium ${
+                  currentInfo.stable
+                    ? 'bg-emerald-500/20 text-emerald-400'
+                    : 'bg-red-500/20 text-red-400'
+                }`}
+              >
+                {currentInfo.stable ? 'Stable' : 'Unstable'}
+              </span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-red-500" />
-              <span className="text-slate-400">Comparing</span>
+          )}
+          {!isMergeSort && !isSearch && (
+            <div className="mt-6 flex flex-wrap gap-4 text-sm">
+              <Legend color="bg-cyan-500" label="Default" />
+              <Legend color="bg-red-500" label="Comparing" />
+              <Legend color="bg-amber-500" label="Swapping" />
+              <Legend color="bg-fuchsia-500" label="Pivot" />
+              <Legend color="bg-emerald-500" label="Sorted" />
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-amber-500" />
-              <span className="text-slate-400">Swapping</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-fuchsia-500" />
-              <span className="text-slate-400">Pivot</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-emerald-500" />
-              <span className="text-slate-400">Sorted</span>
-            </div>
-          </div>
+          )}
+          <AlgorithmPseudocode algorithmId={selectedAlgorithm} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className={`w-4 h-4 rounded ${color}`} />
+      <span className="text-slate-400">{label}</span>
     </div>
   );
 }
